@@ -1,5 +1,12 @@
 # Changelog do assistente
 
+## 2026-11-28
+- Cache exato e semântico isolados por empresa; dados pessoais fora do cache.
+- Revogação remove chunks órfãos e publicação/reindexação invalidam respostas derivadas.
+- Prefixo estável do system prompt preservado para o prompt cache do provider.
+- Conteúdo hostil rejeitado na publicação e filtrado no contexto.
+- Exportação via OpenTelemetry Collector com captura por ambiente e redação de PII.
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 

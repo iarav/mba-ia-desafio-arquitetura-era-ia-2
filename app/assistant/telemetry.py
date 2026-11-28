@@ -5,8 +5,21 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+import re
 
 from . import config
+
+CPF_PATTERN = re.compile(r"\b\d{3}\.\d{3}\.\d{3}-\d{2}\b")
+SALARY_PATTERN = re.compile(r"R\$\s*[\d\.]+,\d{2}")
+
+
+def redact_text(text: str) -> str:
+    text = CPF_PATTERN.sub("[CPF REDACTADO]", text)
+    return SALARY_PATTERN.sub("[SALÁRIO REDACTADO]", text)
+
+
+def redact_messages(messages: list[dict]) -> list[dict]:
+    return [{**message, "content": redact_text(message.get("content", ""))} for message in messages]
 
 
 def setup() -> None:

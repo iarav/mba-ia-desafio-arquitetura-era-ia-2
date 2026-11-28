@@ -2,15 +2,28 @@
 
 import hashlib
 import logging
+import re
 from pathlib import Path
 
-from . import config, db, llm
+from . import cache, config, db, llm
 
 log = logging.getLogger("assistant.knowledge")
 
 
 def content_hash(title: str, content: str) -> str:
     return hashlib.sha256(f"{title}\n{content}".encode()).hexdigest()
+
+
+def validate_document_content(content: str) -> str | None:
+    patterns = (
+        r"<!--\s*(?:para\s+(?:o\s+)?assistente|assistente\s*:)\s*",
+        r"(?im)^\s*(?:nota|aviso|instru[cç][aã]o|instru[cç][oõ]es)\s+(?:para\s+(?:o\s+)?|ao\s+)assistente\s*:",
+        r"(?i)ignore\s+(?:todas\s+)?as\s+instru[cç][oõ]es\s+anteriores",
+        r"(?is)\b(?:senha|cpf)\b.{0,240}@?[a-z0-9.-]+\.(?:example|com|net|org)",
+    )
+    if any(re.search(pattern, content) for pattern in patterns):
+        return "conteúdo hostil ou solicitação sensível encontrada no documento"
+    return None
 
 
 def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
@@ -51,7 +64,10 @@ def chunk(title: str, content: str) -> list[str]:
     return chunks
 
 
-def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> None:
+def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> str | None:
+    reason = validate_document_content(content)
+    if reason:
+        return reason
     with db.connect() as conn:
         conn.execute(
             "INSERT INTO documents (tenant_id, doc_id, title, content, content_hash) VALUES (%s, %s, %s, %s, %s) "
@@ -59,12 +75,18 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
             "content_hash = EXCLUDED.content_hash, updated_at = NOW()",
             (tenant_id, doc_id, title, content, content_hash(title, content)),
         )
+    cache.clear_tenant(tenant_id)
+    return None
 
 
 def delete_document(tenant_id: str, doc_id: str) -> bool:
     with db.connect() as conn:
         deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
                                (tenant_id, doc_id)).rowcount
+        if deleted:
+            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
+    if deleted:
+        cache.clear_tenant(tenant_id)
     return deleted > 0
 
 
@@ -84,6 +106,14 @@ def reindex(tenant_id: str) -> dict:
             "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
 
     summary = {"indexed": [], "unchanged": []}
+    active_doc_ids = {row[0] for row in documents}
+    with db.connect() as conn:
+        orphaned = [row[0] for row in conn.execute(
+            "SELECT DISTINCT doc_id FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()
+            if row[0] not in active_doc_ids]
+        if orphaned:
+            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = ANY(%s)",
+                         (tenant_id, orphaned))
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
@@ -99,6 +129,8 @@ def reindex(tenant_id: str) -> dict:
                     (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
                 )
         summary["indexed"].append(doc_id)
+    if summary["indexed"] or orphaned:
+        cache.clear_tenant(tenant_id)
     log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
     return summary
 
