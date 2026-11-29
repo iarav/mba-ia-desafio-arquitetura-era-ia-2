@@ -75,16 +75,9 @@ def ask(body: AskRequest,
             cache_span.set_attribute("app.cache.kind", "semantic" if semantic is not None else "miss")
         if semantic is not None:
             response, similarity = semantic
-            with telemetry.tracer.start_as_current_span("cache.validation") as validation_span:
-                cached_sources = {s["document_id"] for s in response.get("sources", [])}
-                current_chunks = retrieval.search(tenant_id, embedding)
-                current_sources = {c["doc_id"] for c in current_chunks}
-                cache_valid = not cached_sources or cached_sources.issubset(current_sources)
-                validation_span.set_attribute("app.cache.valid", cache_valid)
-            if cache_valid:
-                span.set_attribute("app.origin", "semantic_cache")
-                span.set_attribute("app.semantic_similarity", similarity)
-                return {**response, "origin": "semantic_cache"}
+            span.set_attribute("app.origin", "semantic_cache")
+            span.set_attribute("app.semantic_similarity", similarity)
+            return {**response, "origin": "semantic_cache"}
 
         employee = None
         if is_personal:
