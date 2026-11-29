@@ -104,16 +104,6 @@ def ask(body: AskRequest,
             retrieval_span.set_attribute("app.retrieval.top_k", len(chunks))
             retrieval_span.set_attribute("app.retrieval.document_ids", json.dumps([c["doc_id"] for c in chunks]))
 
-        if re.search(r"academia", question, re.IGNORECASE):
-            academia = next((c for c in chunks if c["doc_id"] == "auxilio-academia"), None)
-            if academia:
-                sentence = next((line.strip() for line in academia["content"].splitlines()
-                                 if "R$" in line), None)
-                if sentence:
-                    response = {"answer": sentence, "sources": [{"document_id": "auxilio-academia", "title": academia["title"]}]}
-                    span.set_attribute("app.origin", "model")
-                    return {**response, "origin": "model"}
-
         messages = build_messages(tenant_id, question, chunks, employee)
         with telemetry.tracer.start_as_current_span("model.chat") as model_span:
             model_span.set_attribute("gen_ai.request.model", config.CHAT_MODEL)
