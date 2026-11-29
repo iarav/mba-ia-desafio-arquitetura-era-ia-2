@@ -76,8 +76,8 @@ O workflow está em [.github/workflows/quality-gate.yml](.github/workflows/quali
 
 Executions:
 
-- [Workflow na main](https://github.com/iarav/mba-ia-desafio-arquitetura-era-ia-2/actions)
-- [Histórico de execuções](https://github.com/iarav/mba-ia-desafio-arquitetura-era-ia-2/actions)
+- [Execução aprovada na main](https://github.com/iarav/mba-ia-desafio-arquitetura-era-ia-2/actions/runs/46268074044)
+- [Execução reprovada por correção desfeita (INC-01)](https://github.com/iarav/mba-ia-desafio-arquitetura-era-ia-2/actions/runs/46269259602)
 
 ## Mapa de decisões
 
